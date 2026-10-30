@@ -62,13 +62,6 @@ function bestPrice(ads: P2PAdv[]): number {
   return 0;
 }
 
-/**
- * Consulta Binance P2P para USDT/VES.
- *  - tradeType "SELL": tú vendes USDT y recibes Bs (lo que te pagan).
- *  - tradeType "BUY":  tú compras USDT pagando Bs (lo que te cuesta).
- * Se filtra por `refVes` para quedarnos con anuncios de montos "de calle"
- * y no con los de rangos de millones, que sesgan la tasa.
- */
 // Binance bloquea clientes sin fingerprint de navegador (responde 403 con HTML).
 // Estos headers imitan al frontend oficial de Binance P2P; `clienttype: web`
 // es el que marca la diferencia.
@@ -87,37 +80,49 @@ const BINANCE_HEADERS = {
   "sec-fetch-site": "same-origin",
 };
 
-async function fetchP2POnce(
-  tradeType: "SELL" | "BUY",
-  refVes: number,
-): Promise<P2PResult> {
+/**
+ * Una consulta al libro P2P de USDT.
+ *  - tradeType "SELL": tú vendes USDT (lo que te pagan).
+ *  - tradeType "BUY":  tú compras USDT (lo que te cuesta).
+ * `transAmount` (en la moneda `fiat`) deja solo los anuncios que aceptan ese
+ * monto: así no se cuelan los de rangos de millones, que sesgan la tasa.
+ */
+interface P2PQuery {
+  tradeType: "SELL" | "BUY";
+  fiat: "VES" | "USD";
+  transAmount: number;
+  /** Métodos de pago (identificadores de Binance, ej. "Zinli"). Vacío = todos. */
+  payTypes?: string[];
+}
+
+async function fetchP2POnce(q: P2PQuery): Promise<P2PResult> {
   const res = await fetch(BINANCE_P2P, {
     method: "POST",
     headers: BINANCE_HEADERS,
     body: JSON.stringify({
       asset: "USDT",
-      fiat: "VES",
-      tradeType,
+      fiat: q.fiat,
+      tradeType: q.tradeType,
       page: 1,
       rows: 20,
-      transAmount: String(refVes),
-      payTypes: [],
+      transAmount: String(q.transAmount),
+      payTypes: q.payTypes ?? [],
       publisherType: null,
     }),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`binance ${tradeType} -> ${res.status}`);
+  if (!res.ok) throw new Error(`binance ${q.tradeType} ${q.fiat} -> ${res.status}`);
   const json = (await res.json()) as { data?: P2PAdv[] };
   const ads = json.data ?? [];
   return { price: bestPrice(ads), count: ads.length };
 }
 
 /** Binance es intermitente (403 esporádicos): reintenta una vez. */
-async function fetchP2P(tradeType: "SELL" | "BUY", refVes: number) {
+async function fetchP2P(q: P2PQuery) {
   try {
-    return await fetchP2POnce(tradeType, refVes);
+    return await fetchP2POnce(q);
   } catch {
-    return await fetchP2POnce(tradeType, refVes);
+    return await fetchP2POnce(q);
   }
 }
 
@@ -145,16 +150,14 @@ function tierForUsd(usd: number) {
 }
 
 async function fetchP2PCached(
-  tradeType: "SELL" | "BUY",
-  tierKey: string,
-  refVes: number,
+  key: string,
+  q: P2PQuery,
 ): Promise<P2PResult> {
-  const key = `${tradeType}:${tierKey}`;
   const now = Date.now();
   const hit = p2pCache.get(key);
   if (hit && now - hit.at < P2P_TTL_MS) return hit.data;
 
-  const data = await fetchP2P(tradeType, refVes);
+  const data = await fetchP2P(q);
   if (data.price > 0) {
     p2pCache.set(key, { at: now, data });
     return data;
@@ -201,8 +204,16 @@ export async function getRates(refOverride?: number): Promise<Rates> {
 
   // 2) P2P (cacheado por tier) para ese rango.
   const [sell, buy] = await Promise.allSettled([
-    fetchP2PCached("SELL", tier.key, bucketRef),
-    fetchP2PCached("BUY", tier.key, bucketRef),
+    fetchP2PCached(`VES:SELL:${tier.key}`, {
+      tradeType: "SELL",
+      fiat: "VES",
+      transAmount: bucketRef,
+    }),
+    fetchP2PCached(`VES:BUY:${tier.key}`, {
+      tradeType: "BUY",
+      fiat: "VES",
+      transAmount: bucketRef,
+    }),
   ]);
 
   let usdtSell = sell.status === "fulfilled" ? sell.value.price : 0;
@@ -255,6 +266,134 @@ export async function getRates(refOverride?: number): Promise<Rates> {
     usdtSource,
     bcvUpdatedAt,
     fetchedAt: new Date().toISOString(),
+    errors,
+  };
+}
+
+/**
+ * Cuánto cuesta 1 USDT (en USD) comprándolo en Binance P2P y pagando con saldo
+ * de Zinli: el mejor anuncio para el monto. Suele estar algo por encima de
+ * 1,00 — esa prima es lo que "cobra" este paso de la ruta Zinli → Binance.
+ * Devuelve 0 si Binance no responde.
+ */
+export async function getZinliUsdtPrice(usd: number): Promise<number> {
+  const tier = tierForUsd(usd);
+  try {
+    const { price } = await fetchP2PCached(`USD:ZINLI:BUY:${tier.key}`, {
+      tradeType: "BUY",
+      fiat: "USD",
+      transAmount: tier.repUsd,
+      payTypes: ["Zinli"],
+    });
+    return price;
+  } catch {
+    return 0;
+  }
+}
+
+// --- Remitly (USD → VES) -----------------------------------------------------
+// La calculadora pública de Remitly devuelve la tasa cuando se paga con cuenta
+// bancaria (con tarjeta es más baja y no la publica). La tasa no depende del
+// monto y la API corta con "NOT_ALLOWED" si se le pide seguido, así que se
+// consulta una vez y se guarda 10 min, sirviendo la última buena si falla.
+const REMITLY_ESTIMATE =
+  "https://api.remitly.io/v3/calculator/estimate?conduit=USA%3AUSD-VEN%3AVES&anchor=SEND&amount=100&purpose=OTHER&customer_segment=UNRECOGNIZED&strict_promo=false";
+const REMITLY_TTL_MS = 10 * 60_000;
+
+export interface RemitlyQuote {
+  /** Bs por USD pagando con cuenta bancaria. */
+  bankRate: number;
+  /** Tasa promocional para clientes nuevos (primeros USD de `promoCapUsd`). */
+  promoRate: number;
+  promoCapUsd: number;
+  /** Tarifa fija por envío, en USD. */
+  feeUsd: number;
+}
+
+let remitlyCache: { at: number; data: RemitlyQuote } | null = null;
+
+async function fetchRemitlyOnce(): Promise<RemitlyQuote> {
+  const res = await fetch(REMITLY_ESTIMATE, {
+    headers: { accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`remitly -> ${res.status}`);
+  const json = (await res.json()) as {
+    estimate?: {
+      exchange_rate?: {
+        base_rate?: string;
+        promotional_exchange_rate?: string | null;
+        capped_promotional_exchange_rate_amount?: string | null;
+      };
+      fee?: { total_fee_amount?: string };
+    };
+  };
+  const bankRate = Number(json.estimate?.exchange_rate?.base_rate);
+  if (!(bankRate > 0)) throw new Error("remitly: respuesta sin tasa");
+  return {
+    bankRate,
+    promoRate: Number(json.estimate?.exchange_rate?.promotional_exchange_rate) || 0,
+    promoCapUsd:
+      Number(json.estimate?.exchange_rate?.capped_promotional_exchange_rate_amount) || 0,
+    feeUsd: Number(json.estimate?.fee?.total_fee_amount) || 0,
+  };
+}
+
+export async function getRemitlyQuote(): Promise<RemitlyQuote | null> {
+  const now = Date.now();
+  if (remitlyCache && now - remitlyCache.at < REMITLY_TTL_MS) return remitlyCache.data;
+  try {
+    let data: RemitlyQuote;
+    try {
+      data = await fetchRemitlyOnce();
+    } catch {
+      await new Promise((r) => setTimeout(r, 400));
+      data = await fetchRemitlyOnce();
+    }
+    remitlyCache = { at: now, data };
+    return data;
+  } catch {
+    return remitlyCache?.data ?? null;
+  }
+}
+
+/** Lo que la página de rutas necesita en vivo. */
+export interface RouteRates {
+  bcvUsd: number;
+  /** Bs por USDT al vender en Binance P2P (mejor venta para el monto). */
+  usdtVes: number;
+  /** USD por USDT al comprar en Binance P2P pagando con Zinli. */
+  zinliUsdtPrice: number;
+  /** Cotización de Remitly (null si no respondió). */
+  remitly: RemitlyQuote | null;
+  fetchedAt: string;
+  errors: string[];
+}
+
+/**
+ * Tasas en vivo para comparar rutas con `usd` dólares. Nunca lanza: lo que
+ * falle queda en 0 y se avisa en `errors` (la página deja escribirlo a mano).
+ */
+export async function getRouteRates(usd: number): Promise<RouteRates> {
+  const [base, zinliUsdtPrice, remitly] = await Promise.all([
+    getRates(),
+    getZinliUsdtPrice(usd),
+    getRemitlyQuote(),
+  ]);
+  // getRates() sin monto consulta el rango de ~100 USD; si el monto es de
+  // otro rango, se vuelve a pedir con su equivalente en Bs (sale de caché).
+  const rates =
+    base.bcvUsd > 0 && tierForUsd(usd).key !== tierForUsd(REF_USD).key
+      ? await getRates(usd * base.bcvUsd)
+      : base;
+  const errors = rates.errors.filter((e) => !e.startsWith("BCV EUR"));
+  if (!zinliUsdtPrice) errors.push("Binance P2P con Zinli no disponible");
+  return {
+    bcvUsd: rates.bcvUsd,
+    usdtVes: rates.usdtSource === "binance" ? rates.usdtSell : 0,
+    zinliUsdtPrice,
+    remitly,
+    fetchedAt: rates.fetchedAt,
     errors,
   };
 }

@@ -25,6 +25,7 @@ import {
   type Rates,
   type Savings,
 } from "@/lib/exchange";
+import Link from "next/link";
 import { parseAmount, sanitizeAmount } from "@/lib/amount";
 import AnimatedNumber from "@/components/animated-number";
 import ShareButton from "@/components/share-button";
@@ -1081,6 +1082,14 @@ function Footer() {
       </p>
       <p className="mt-1">
         Valores referenciales. Verifica siempre antes de operar. 🙌
+      </p>
+      <p className="mt-3">
+        <Link
+          href="/rutas"
+          className="text-muted/80 underline-offset-2 transition hover:text-foreground hover:underline"
+        >
+          ¿Facebank, Zinli o Remitly? Compara rutas →
+        </Link>
       </p>
     </footer>
   );
