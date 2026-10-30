@@ -1,12 +1,13 @@
 // Tipos y utilidades puras de conversión — seguras para usar en cliente y servidor.
 // No importar nada que dependa del servidor aquí.
 
-export type Currency = "VES" | "USD" | "EUR" | "USDT";
+/** CUSTOM = dólares a la tasa personalizada del usuario ("Mi tasa"). */
+export type Currency = "VES" | "USD" | "EUR" | "USDT" | "CUSTOM";
 
 // Orden de los botones del selector (Bs al final).
-export const CURRENCIES: Currency[] = ["USD", "EUR", "USDT", "VES"];
+export const CURRENCIES: Currency[] = ["USD", "EUR", "USDT", "CUSTOM", "VES"];
 // Orden de los resultados del convertidor (Bs primero).
-export const RESULT_ORDER: Currency[] = ["VES", "USD", "EUR", "USDT"];
+export const RESULT_ORDER: Currency[] = ["VES", "USD", "EUR", "USDT", "CUSTOM"];
 
 export const CURRENCY_META: Record<
   Currency,
@@ -32,6 +33,13 @@ export const CURRENCY_META: Record<
     symbol: "₮",
     emoji: "💵",
     hint: "Mejor anuncio de Binance P2P",
+  },
+  CUSTOM: {
+    label: "Mi tasa",
+    short: "Mi tasa",
+    symbol: "$",
+    emoji: "✏️",
+    hint: "Tasa personalizada",
   },
   VES: {
     label: "Bolívares",
@@ -65,6 +73,9 @@ export interface Rates {
   fetchedAt: string;
   /** Fuentes que fallaron (para avisar en la UI). */
   errors: string[];
+  /** Tasa personalizada del usuario (VES por $). Solo existe en el cliente:
+   *  el servidor no la conoce. 0 o ausente = sin tasa. */
+  customRate?: number;
 }
 
 /** Operación: vendes USDT (recibes Bs) o compras USDT (pagas Bs). */
@@ -96,6 +107,8 @@ export function rateOf(cur: Currency, rates: Rates, dir?: Direction): number {
       return rates.bcvEur;
     case "USDT":
       return dir ? usdtRateFor(dir, rates) : rates.usdtAvg;
+    case "CUSTOM":
+      return rates.customRate ?? 0;
   }
 }
 

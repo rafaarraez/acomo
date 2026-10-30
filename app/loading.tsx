@@ -33,23 +33,26 @@ export default function Loading() {
           <Bar className="mt-2 h-4 w-44" />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Bar className="h-9 w-9 rounded-full" />
-          <Bar className="h-9 w-28 rounded-full" />
+          <Bar className="h-[38px] w-[38px] rounded-full" />
+          <Bar className="h-[38px] w-[38px] rounded-full sm:w-28" />
         </div>
       </header>
 
-      {/* Las tres tarjetas de tasas */}
-      <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_1.4fr]">
-        {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className="rounded-2xl border border-border bg-surface p-4 shadow-sm"
-          >
-            <Bar className="h-4 w-24" />
-            <Bar className="mt-3 h-7 w-28" />
-            <Bar className="mt-2 h-3 w-32" />
-          </div>
-        ))}
+      {/* Tarjetas de tasas: BCV lado a lado; USDT y "Mi tasa" a lo ancho en
+          móvil y en la segunda fila desde sm. */}
+      <section className="mt-5 grid grid-cols-2 gap-3">
+        {["", "", "col-span-2 sm:col-span-1", "col-span-2 sm:col-span-1"].map(
+          (span, i) => (
+            <div
+              key={i}
+              className={`rounded-2xl border border-border bg-surface p-4 shadow-sm ${span}`}
+            >
+              <Bar className="h-4 w-24" />
+              <Bar className="mt-3 h-7 w-28" />
+              <Bar className="mt-2 h-3 w-20" />
+            </div>
+          ),
+        )}
       </section>
 
       {/* Convertidor */}
