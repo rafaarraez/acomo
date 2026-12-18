@@ -102,3 +102,20 @@ input[type="number"]::-webkit-inner-spin-button {
 input[type="number"] {
   -moz-appearance: textfield;
 }
+
+/* Entrada del aviso de instalación y de la guía (hoja inferior). */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Con la guía abierta (un <dialog> modal) la página de atrás no se desplaza. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
