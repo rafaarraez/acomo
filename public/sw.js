@@ -3,7 +3,9 @@
 //  - Navegaciones (la página): network-first, cae a la última copia cacheada.
 //  - /api/rates: network-first, cae a la última tasa conocida (offline).
 //  - Estáticos (_next, íconos): cache-first, se llenan al vuelo.
-const CACHE = "dac-v1";
+// Súbele la versión cuando cambien estáticos con la misma URL (íconos,
+// splash): al activarse, el SW nuevo borra la caché anterior.
+const CACHE = "dac-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

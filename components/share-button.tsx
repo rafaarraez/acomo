@@ -37,14 +37,14 @@ export default function ShareButton({ text }: { text: string }) {
   return (
     <button
       onClick={onShare}
-      className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 active:scale-[0.99]"
+      className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-[15px] font-medium text-background shadow-[0_8px_20px_-8px_rgb(0_0_0/0.4)] transition hover:opacity-90 active:scale-[0.99]"
     >
       <svg
         className="h-4 w-4"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
       >

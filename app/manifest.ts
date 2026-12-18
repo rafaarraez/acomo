@@ -9,15 +9,16 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#0a0b12",
-    theme_color: "#0a0b12",
+    background_color: "#0a0a0a",
+    theme_color: "#0a0a0a",
     lang: "es-VE",
     categories: ["finance", "utilities"],
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      // A sangre: Android le recorta la forma (círculo, squircle…).
       {
-        src: "/icon-512.png",
+        src: "/icon-maskable-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",

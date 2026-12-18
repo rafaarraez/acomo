@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import {
   CURRENCIES,
@@ -25,11 +24,11 @@ import {
   type Rates,
   type Savings,
 } from "@/lib/exchange";
-import Link from "next/link";
 import { parseAmount, sanitizeAmount } from "@/lib/amount";
 import AnimatedNumber from "@/components/animated-number";
 import ShareButton from "@/components/share-button";
 import ThemeToggle from "@/components/theme-toggle";
+import { LogoMark } from "@/components/logo";
 
 const STORAGE_KEY = "dac:input";
 
@@ -214,7 +213,7 @@ export default function Dashboard({ initialRates }: { initialRates: Rates }) {
   );
 
   return (
-    <div className="mx-auto w-full max-w-2xl flex-1 px-4 pb-16 pt-6 sm:pt-10">
+    <div className="mx-auto w-full max-w-xl flex-1 px-4 pb-16 pt-5 sm:px-6 sm:pt-10 lg:max-w-6xl lg:pt-12">
       <Header
         rates={rates}
         loading={loading}
@@ -222,40 +221,48 @@ export default function Dashboard({ initialRates }: { initialRates: Rates }) {
       />
 
       {rates.errors.length > 0 && (
-        <div className="mt-4 rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
-          ⚠️ No se pudo actualizar: {rates.errors.join(", ")}. Mostrando el
-          último valor disponible.
-        </div>
+        <p className="mt-5 flex items-start gap-2 text-[13px] leading-relaxed text-amber-600 dark:text-amber-400">
+          <span
+            aria-hidden
+            className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-current"
+          />
+          No se pudo actualizar: {rates.errors.join(", ")}. Mostrando el último
+          valor disponible.
+        </p>
       )}
 
-      <RatesStrip
+      <RatesGrid
         rates={rates}
         direction={direction}
         custom={custom}
         setCustom={setCustom}
       />
 
-      <Converter
-        amount={amount}
-        setAmount={setAmount}
-        fromCur={fromCur}
-        setFromCur={setFromCur}
-        numeric={numeric}
-        rates={rates}
-        currencies={currencies}
-        targets={targets}
-        direction={direction}
-      />
-
-      <SavingsCard
-        numeric={numeric}
-        savings={savings}
-        rates={rates}
-        direction={direction}
-        setDirection={setDirection}
-      />
-
-      <ShareButton text={shareText} />
+      {/* En móvil todo va en una columna; en escritorio, el convertidor a la
+          izquierda y el ahorro (con el botón de compartir) a la derecha. */}
+      <div className="mt-3 grid gap-3 lg:mt-4 lg:grid-cols-2 lg:items-start lg:gap-4">
+        <Converter
+          amount={amount}
+          setAmount={setAmount}
+          fromCur={fromCur}
+          setFromCur={setFromCur}
+          numeric={numeric}
+          rates={rates}
+          currencies={currencies}
+          targets={targets}
+          direction={direction}
+        />
+        <div className="flex flex-col gap-3 lg:gap-4">
+          <SavingsCard
+            numeric={numeric}
+            savings={savings}
+            rates={rates}
+            direction={direction}
+            setDirection={setDirection}
+          />
+          <ShareButton text={shareText} />
+        </div>
+      </div>
 
       <Footer />
     </div>
@@ -298,6 +305,73 @@ function buildShareText(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Piezas comunes                                                             */
+/* -------------------------------------------------------------------------- */
+
+/** Etiqueta chica de una cifra. */
+const LABEL = "text-[13px] text-muted";
+/** Título de una tarjeta grande. */
+const TITLE = "text-[15px] font-medium";
+/** Cifra principal de una tasa. En escritorio van cinco por fila: se achica. */
+const FIGURE =
+  "tnum text-[24px] font-medium leading-none tracking-tight sm:text-[28px] lg:text-[24px] xl:text-[28px]";
+
+/**
+ * Control segmentado: una pastilla con las opciones dentro; la elegida va
+ * rellena con el color del texto. Sirve para la moneda y para vendo/compro.
+ */
+function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  className = "",
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={`flex gap-1 rounded-full bg-surface p-1 ${className}`}
+    >
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(o.value)}
+            className={`h-9 min-w-0 flex-1 truncate rounded-full font-medium transition ${
+              // Con 5 opciones ("Mi tasa" incluida) no cabe todo a 13px en móvil.
+              options.length > 4 ? "px-1 text-[12px] sm:px-2 sm:text-[13px]" : "px-2 text-[13px]"
+            } ${
+              active
+                ? "bg-foreground text-background shadow-sm"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "+14,05 % vs BCV": cuánto se separa una tasa de la oficial. */
+function vsBcv(rate: number, bcv: number): string | null {
+  if (!rate || !bcv) return null;
+  const pct = (rate / bcv - 1) * 100;
+  return `${pct >= 0 ? "+" : "−"}${fmtPct(Math.abs(pct))} vs BCV`;
+}
+
+/* -------------------------------------------------------------------------- */
 
 function Header({
   rates,
@@ -309,47 +383,39 @@ function Header({
   onRefresh: () => void;
 }) {
   return (
-    <header className="flex items-start justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          ¿A Cómo?
-        </h1>
-        <p className="mt-1 flex items-center gap-2 whitespace-nowrap text-sm text-muted">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-          </span>
-          Actualizado{" "}
-          <span suppressHydrationWarning>
-            {fmtCaracasTime(rates.fetchedAt)}
-          </span>
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <ThemeToggle />
+    <header className="flex items-center justify-between gap-3">
+      <h1 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+        <LogoMark className="h-8 w-8 shrink-0" />
+        ¿A Cómo?
+      </h1>
+      <div className="flex shrink-0 items-center gap-1">
+        {/* La hora de la última actualización es también el botón para
+            refrescar: un solo control en vez de un texto y un botón. */}
         <button
           onClick={onRefresh}
           disabled={loading}
-          aria-label="Actualizar tasas"
           title="Actualizar tasas"
-          className="inline-flex h-[38px] w-[38px] items-center justify-center gap-2 rounded-full border border-border bg-surface text-sm font-medium shadow-sm transition hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-60 sm:w-auto sm:px-4 dark:hover:text-indigo-400"
+          className="inline-flex h-9 items-center gap-2 rounded-full px-3 text-[13px] text-muted transition hover:bg-card hover:text-foreground disabled:opacity-60"
         >
           <svg
-            className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+            aria-hidden
+            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
             <path d="M21 3v6h-6" />
           </svg>
-          <span className="hidden sm:inline">
-            {loading ? "Actualizando" : "Actualizar"}
+          <span className="sr-only">Actualizar tasas. Última actualización:</span>
+          <span className="tnum" suppressHydrationWarning>
+            {fmtCaracasTime(rates.fetchedAt)}
           </span>
         </button>
+        <ThemeToggle />
       </div>
     </header>
   );
@@ -357,7 +423,7 @@ function Header({
 
 /* -------------------------------------------------------------------------- */
 
-function RatesStrip({
+function RatesGrid({
   rates,
   direction,
   custom,
@@ -368,29 +434,44 @@ function RatesStrip({
   custom: string;
   setCustom: (s: string) => void;
 }) {
-  // Brecha del lado que se está usando, para que cuadre con el panel de abajo.
-  const premiumPct = rates.bcvUsd
-    ? (usdtRateFor(direction, rates) / rates.bcvUsd - 1) * 100
-    : 0;
+  const binance = rates.usdtSource === "binance";
   return (
-    // Cuadrícula 2×2: las tasas del BCV (cifras cortas) lado a lado y, debajo,
-    // USDT y "Mi tasa", que en móvil van a lo ancho para que respiren.
-    <section className="mt-5 grid grid-cols-2 gap-3">
-      <RateCard
-        emoji="🇺🇸"
-        title="Dólar BCV"
-        value={rates.bcvUsd}
-        caption="Tasa oficial"
-        accent="indigo"
-      />
-      <RateCard
-        emoji="🇪🇺"
-        title="Euro BCV"
-        value={rates.bcvEur}
-        caption="Tasa oficial"
-        accent="violet"
-      />
-      <UsdtCard rates={rates} premiumPct={premiumPct} direction={direction} />
+    // Móvil: 2×2 y "Mi tasa" a lo ancho. Escritorio: todas en una fila.
+    <section
+      aria-label="Tasas de hoy"
+      className={`mt-6 grid grid-cols-2 gap-3 lg:mt-8 lg:gap-4 ${
+        binance ? "lg:grid-cols-5" : "lg:grid-cols-4"
+      }`}
+    >
+      <Rate label="Dólar BCV" value={rates.bcvUsd} note="Tasa oficial" />
+      <Rate label="Euro BCV" value={rates.bcvEur} note="Tasa oficial" />
+      {binance ? (
+        <>
+          {/* El punto marca el lado que usa el resto de la página. */}
+          <Rate
+            label="USDT venta"
+            value={rates.usdtSell}
+            note={vsBcv(rates.usdtSell, rates.bcvUsd)}
+            active={direction === "sell"}
+          />
+          <Rate
+            label="USDT compra"
+            value={rates.usdtBuy}
+            note={vsBcv(rates.usdtBuy, rates.bcvUsd)}
+            active={direction === "buy"}
+          />
+        </>
+      ) : (
+        <Rate
+          label="USDT"
+          value={rates.usdtAvg}
+          note={
+            rates.usdtSource === "paralelo"
+              ? "Aprox. mercado paralelo"
+              : "No disponible"
+          }
+        />
+      )}
       <CustomRateCard
         raw={custom}
         value={rates.customRate ?? 0}
@@ -402,140 +483,39 @@ function RatesStrip({
   );
 }
 
-const CARD =
-  "relative flex flex-col overflow-hidden rounded-2xl border bg-surface bg-gradient-to-br p-4 shadow-sm";
-
-const ACCENTS = {
-  indigo: "from-indigo-500/10 to-indigo-500/0",
-  violet: "from-violet-500/10 to-violet-500/0",
-  emerald: "from-emerald-500/10 to-emerald-500/0",
-  amber: "from-amber-500/10 to-amber-500/0",
-};
-
-const PILLS = {
-  emerald: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-  amber: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-};
-
-/** Etiqueta chica de la esquina de una tarjeta ("+14 % vs BCV"). */
-function Pill({
-  tone,
-  children,
-}: {
-  tone: keyof typeof PILLS;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      className={`tnum whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${PILLS[tone]}`}
-    >
-      {children}
-    </span>
-  );
-}
-
-/** "+14,05 % vs BCV": cuánto se separa una tasa de la oficial. */
-function vsBcv(rate: number, bcv: number): string | null {
-  if (!rate || !bcv) return null;
-  const pct = (rate / bcv - 1) * 100;
-  return `${pct >= 0 ? "+" : "−"}${fmtPct(Math.abs(pct))} vs BCV`;
-}
-
-function CardTitle({ emoji, title }: { emoji: string; title: string }) {
-  return (
-    <span className="truncate text-sm font-medium text-muted">
-      <span aria-hidden className="mr-1">
-        {emoji}
-      </span>
-      {title}
-    </span>
-  );
-}
-
-function RateCard({
-  emoji,
-  title,
+function Rate({
+  label,
   value,
-  caption,
-  accent,
+  note,
+  active,
 }: {
-  emoji: string;
-  title: string;
+  label: string;
   value: number;
-  caption: string;
-  accent: keyof typeof ACCENTS;
+  note?: string | null;
+  active?: boolean;
 }) {
   return (
-    <div className={`${CARD} border-border ${ACCENTS[accent]}`}>
-      <CardTitle emoji={emoji} title={title} />
-      <p className="mt-2 flex flex-wrap items-baseline gap-x-1">
-        <span className="tnum text-2xl font-bold text-foreground">
+    <div className="card min-w-0 p-4">
+      <p
+        className={`flex items-center gap-1.5 text-[13px] ${
+          active ? "text-foreground" : "text-muted"
+        }`}
+      >
+        {label}
+        {active && (
+          <>
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-positive" />
+            <span className="sr-only">(en uso)</span>
+          </>
+        )}
+      </p>
+      <p className="mt-3 flex flex-wrap items-baseline gap-x-1">
+        <span className={FIGURE}>
           <AnimatedNumber value={value} format={fmtRate} />
         </span>
-        <span className="text-sm text-muted">Bs</span>
+        <span className="text-[13px] text-muted">Bs</span>
       </p>
-      <p className="mt-auto pt-1 text-xs text-muted">{caption}</p>
-    </div>
-  );
-}
-
-function UsdtCard({
-  rates,
-  premiumPct,
-  direction,
-}: {
-  rates: Rates;
-  premiumPct: number;
-  direction: Direction;
-}) {
-  const binance = rates.usdtSource === "binance";
-  // Marca el lado que usa el resto de la página (según "Vendo / Compro USDT").
-  const sideLabel = (side: Direction) =>
-    `text-[11px] font-medium ${
-      side === direction ? "text-emerald-600 dark:text-emerald-300" : "text-muted"
-    }`;
-  return (
-    <div
-      className={`${CARD} col-span-2 border-border sm:col-span-1 ${ACCENTS.emerald}`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <CardTitle emoji="💵" title="USDT" />
-        {premiumPct > 0.5 && (
-          <Pill tone="emerald">+{fmtPct(premiumPct)} vs BCV</Pill>
-        )}
-      </div>
-
-      {binance ? (
-        // Dos mitades iguales: aguanta tasas de cinco dígitos sin cortarse.
-        <div className="mt-2 grid grid-cols-2">
-          <div className="min-w-0">
-            <p className={sideLabel("sell")}>Mejor venta</p>
-            <p className="tnum text-xl font-bold text-foreground">
-              <AnimatedNumber value={rates.usdtSell} format={fmtRate} />
-            </p>
-          </div>
-          <div className="min-w-0 border-l border-border pl-3">
-            <p className={sideLabel("buy")}>Mejor compra</p>
-            <p className="tnum text-xl font-bold text-foreground">
-              <AnimatedNumber value={rates.usdtBuy} format={fmtRate} />
-            </p>
-          </div>
-        </div>
-      ) : (
-        <p className="mt-2 flex items-baseline gap-1">
-          <span className="tnum text-2xl font-bold text-foreground">
-            {fmtRate(rates.usdtAvg)}
-          </span>
-          <span className="text-sm text-muted">Bs</span>
-        </p>
-      )}
-      <p className="mt-auto pt-1 text-xs text-muted">
-        {binance
-          ? "Bs · Binance P2P"
-          : rates.usdtSource === "paralelo"
-            ? "Aprox. mercado paralelo"
-            : "No disponible"}
-      </p>
+      {note && <p className="tnum mt-2 text-[12px] text-muted">{note}</p>}
     </div>
   );
 }
@@ -570,124 +550,121 @@ function CustomRateCard({
     setEditing(false);
   }
 
-  const pill = vsBcv(value, bcvUsd);
   const set = value > 0;
   // ¿Te conviene? Tu tasa frente al USDT, que es lo que conseguirías en Binance.
   const usdtPct = set && usdtRate ? (value / usdtRate - 1) * 100 : 0;
   const vsUsdt = !usdtRate
-    ? "Tu tasa personalizada"
+    ? null
     : Math.abs(usdtPct) < 0.05
-      ? "Igual que el USDT"
+      ? "igual que el USDT"
       : `${fmtPct(Math.abs(usdtPct))} ${usdtPct < 0 ? "por debajo" : "por encima"} del USDT`;
+  const note = [vsBcv(value, bcvUsd), vsUsdt].filter(Boolean).join(" · ");
 
   return (
-    <div
-      className={`${CARD} col-span-2 sm:col-span-1 ${
-        set || editing
-          ? `border-border ${ACCENTS.amber}`
-          : "border-dashed border-border"
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <CardTitle emoji="✏️" title="Mi tasa" />
-        {set && !editing && pill && <Pill tone="amber">{pill}</Pill>}
-      </div>
-
+    <div className="card col-span-2 min-w-0 p-4 lg:col-span-1">
       {editing ? (
         <form
-          className="mt-2"
           onSubmit={(e) => {
             e.preventDefault();
             save(draft);
           }}
         >
-          <label className="flex items-center gap-2 rounded-xl border border-amber-400/70 bg-background px-3 py-2 focus-within:border-amber-500">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="custom-rate" className={LABEL}>
+              Mi tasa
+            </label>
+            {set && (
+              <button
+                type="button"
+                onClick={() => save("")}
+                className="text-[12px] text-muted transition hover:text-red-500"
+              >
+                Quitar
+              </button>
+            )}
+          </div>
+          <div className="mt-2 flex items-baseline gap-2 rounded-xl bg-surface px-3 py-2">
             <input
+              id="custom-rate"
               autoFocus
               value={draft}
               onChange={(e) => setDraft(sanitizeAmount(e.target.value))}
               inputMode="decimal"
               placeholder="Ej. 950"
-              aria-label="Tu tasa, en bolívares por dólar"
-              className="tnum w-full min-w-0 bg-transparent text-xl font-bold outline-none placeholder:font-medium placeholder:text-muted/50"
+              className="tnum w-full min-w-0 bg-transparent text-lg font-medium outline-none placeholder:text-muted/60"
             />
-            <span className="shrink-0 text-sm text-muted">Bs por $</span>
-          </label>
-          <div className="mt-2 flex items-center gap-2">
+            <span className="shrink-0 text-[12px] text-muted">Bs por $</span>
+          </div>
+          <div className="mt-3 flex items-center gap-3 text-[13px]">
             <button
               type="submit"
-              className="rounded-full bg-amber-500 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-400"
+              className="h-8 rounded-full bg-foreground px-3.5 font-medium text-background transition hover:opacity-85"
             >
               Guardar
             </button>
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="rounded-full px-3 py-1.5 text-xs font-medium text-muted transition hover:text-foreground"
+              className="text-muted transition hover:text-foreground"
             >
               Cancelar
             </button>
-            {set && (
-              <button
-                type="button"
-                onClick={() => save("")}
-                className="ml-auto rounded-full px-3 py-1.5 text-xs font-medium text-muted transition hover:text-red-500"
-              >
-                Quitar
-              </button>
-            )}
           </div>
         </form>
       ) : set ? (
-        <>
-          <button
-            type="button"
-            onClick={edit}
-            title="Cambiar mi tasa"
-            className="group mt-2 flex flex-wrap items-baseline gap-x-1 text-left"
-          >
-            <span className="tnum text-2xl font-bold text-foreground">
+        <button
+          type="button"
+          onClick={edit}
+          title="Cambiar mi tasa"
+          className="group block w-full text-left"
+        >
+          <span className="flex items-center justify-between gap-2">
+            <span className={LABEL}>Mi tasa</span>
+            <span className="text-[12px] text-muted transition group-hover:text-foreground">
+              Editar
+            </span>
+          </span>
+          <span className="mt-3 flex flex-wrap items-baseline gap-x-1">
+            <span className={FIGURE}>
               <AnimatedNumber value={value} format={fmtRate} />
             </span>
-            <span className="text-sm text-muted">Bs</span>
-            <PencilIcon className="ml-1 h-3.5 w-3.5 self-center text-muted transition group-hover:text-amber-500" />
-          </button>
-          <p className="tnum mt-auto pt-1 text-xs text-muted">{vsUsdt}</p>
-        </>
+            <span className="text-[13px] text-muted">Bs</span>
+          </span>
+          {note && (
+            <span className="tnum mt-2 block text-[12px] text-muted">
+              {note}
+            </span>
+          )}
+        </button>
       ) : (
-        <>
-          <p className="mt-1 text-xs leading-relaxed text-muted">
-            ¿Te cambian a otra tasa? Guárdala y convierte con ella.
-          </p>
-          <button
-            type="button"
-            onClick={edit}
-            className="mt-3 inline-flex items-center gap-1.5 self-start rounded-full border border-amber-400/60 px-3 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-500/10 dark:text-amber-300"
-          >
-            <PencilIcon className="h-3.5 w-3.5" />
-            Poner mi tasa
-          </button>
-        </>
+        <button
+          type="button"
+          onClick={edit}
+          className="group flex h-full w-full items-center justify-between gap-4 text-left lg:flex-col lg:items-start"
+        >
+          <span className="min-w-0">
+            <span className="block text-[13px]">Mi tasa</span>
+            <span className="mt-1 block text-[12px] leading-relaxed text-muted">
+              ¿Te cambian a otra tasa? Guárdala y convierte con ella.
+            </span>
+          </span>
+          <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-surface pl-2.5 pr-3 text-[13px] font-medium transition group-hover:bg-border">
+            <svg
+              aria-hidden
+              className="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Agregar
+          </span>
+        </button>
       )}
     </div>
-  );
-}
-
-function PencilIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-    </svg>
   );
 }
 
@@ -753,53 +730,41 @@ function Converter({
   }
 
   return (
-    <section className="mt-4 rounded-2xl border border-border bg-surface p-5 shadow-sm">
+    <section aria-labelledby="converter-title" className="card p-5 sm:p-6">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold text-muted">Convertidor</h2>
-        <span className="tnum text-xs text-muted">
-          USDT: mejor {direction === "sell" ? "venta" : "compra"}{" "}
-          {fmtRate(usdtRateFor(direction, rates))}
+        <h2 id="converter-title" className={TITLE}>
+          Convertir
+        </h2>
+        <span className="tnum text-[12px] text-muted">
+          USDT a {fmtRate(usdtRateFor(direction, rates))} (
+          {direction === "sell" ? "venta" : "compra"})
         </span>
       </div>
 
-      {/* Selector de moneda de entrada */}
-      <div
-        className={`mt-3 grid gap-2 ${
-          currencies.length > 4 ? "grid-cols-5" : "grid-cols-4"
-        }`}
-      >
-        {currencies.map((c) => {
-          const m = CURRENCY_META[c];
-          const active = c === fromCur;
-          return (
-            <button
-              key={c}
-              onClick={() => setFromCur(c)}
-              className={`flex min-w-0 flex-col items-center gap-0.5 rounded-xl border px-1 py-2 text-xs font-medium transition ${
-                active
-                  ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-200"
-                  : "border-border bg-background text-muted hover:border-indigo-300"
-              }`}
-            >
-              <span aria-hidden className="text-base">
-                {m.emoji}
-              </span>
-              <span className="max-w-full truncate">{m.short}</span>
-            </button>
-          );
-        })}
-      </div>
+      <Segmented
+        className="mt-4"
+        label="Moneda del monto"
+        value={fromCur}
+        onChange={setFromCur}
+        options={currencies.map((c) => ({
+          value: c,
+          label: CURRENCY_META[c].short,
+        }))}
+      />
 
-      {/* Input del monto */}
-      <div className="mt-4">
-        <label className="text-xs text-muted">
+      {/* Monto: grande y sin caja, solo una línea debajo. */}
+      <div className="mt-6">
+        <label htmlFor="amount" className={LABEL}>
           {fromCur === "CUSTOM"
-            ? `Monto en dólares a tu tasa (${fmtRate(rates.customRate ?? 0)} Bs)`
+            ? `Dólares a tu tasa (${fmtRate(rates.customRate ?? 0)} Bs)`
             : `Monto en ${meta.label}`}
         </label>
-        <div className="mt-1 flex items-center gap-2 rounded-xl border border-border bg-background px-4 py-3 focus-within:border-indigo-500">
-          <span className="text-lg font-semibold text-muted">{meta.symbol}</span>
+        <div className="mt-2 flex items-center gap-3 border-b border-border pb-3 transition-colors focus-within:border-foreground">
+          <span className="text-3xl font-medium tracking-tight text-muted sm:text-4xl">
+            {meta.symbol}
+          </span>
           <input
+            id="amount"
             value={amount}
             onChange={(e) => setAmount(sanitizeAmount(e.target.value))}
             onPaste={(e) => {
@@ -811,65 +776,58 @@ function Converter({
             }}
             inputMode="decimal"
             placeholder="0"
-            className="tnum w-full bg-transparent text-2xl font-bold outline-none placeholder:text-muted/50"
+            className="tnum w-full min-w-0 bg-transparent text-4xl font-medium tracking-tight outline-none placeholder:text-muted/40 sm:text-5xl"
           />
           <button
             type="button"
             onClick={pasteFromClipboard}
             title="Pegar un monto del portapapeles"
-            className="shrink-0 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300"
+            className="h-8 shrink-0 rounded-full bg-surface px-3 text-[13px] text-muted transition hover:text-foreground"
           >
             Pegar
           </button>
         </div>
         {pasteHint && (
-          <p className="mt-1.5 text-xs text-muted">{pasteHint}</p>
+          <p className="mt-2 text-[12px] text-muted">{pasteHint}</p>
         )}
       </div>
 
-      {/* Resultados en las otras monedas (toca para copiar). En móvil son
-          filas (etiqueta a la izquierda, cifra a la derecha) para que no se
-          apilen cuatro tarjetas altas; desde sm, tarjetas en cuadrícula. */}
-      <div
-        className={`mt-4 grid grid-cols-1 gap-2 ${
-          targets.length > 3 ? "sm:grid-cols-2" : "sm:grid-cols-3"
-        }`}
-      >
+      {/* Resultados en las otras monedas: una lista, toca para copiar. */}
+      <ul className="-mb-2 mt-2 divide-y divide-border">
         {targets.map((c) => {
           const m = CURRENCY_META[c];
           const val = convert(numeric, fromCur, c, rates, direction);
           const isCopied = copied === c;
           return (
-            <button
-              key={c}
-              onClick={() => copyValue(c, val)}
-              title="Toca para copiar"
-              className={`group flex min-w-0 items-center justify-between gap-3 rounded-xl border bg-background px-4 py-3 text-left transition hover:border-indigo-400 sm:flex-col sm:items-stretch sm:gap-1 sm:px-3 ${
-                isCopied ? "border-emerald-500/60" : "border-border"
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted sm:text-xs">
-                <span aria-hidden>{m.emoji}</span>
-                <span className="truncate">{m.label}</span>
-                <span
-                  className={`ml-auto text-[10px] font-medium ${
-                    isCopied
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "hidden text-muted/0 group-hover:text-muted sm:inline"
-                  }`}
-                >
-                  {isCopied ? "¡Copiado!" : "copiar"}
+            <li key={c}>
+              <button
+                onClick={() => copyValue(c, val)}
+                title="Toca para copiar"
+                className="group flex w-full items-center justify-between gap-4 py-3.5 text-left"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-[14px] text-muted">
+                  <span className="truncate">{m.label}</span>
+                  <span
+                    aria-live="polite"
+                    className={`text-[12px] ${
+                      isCopied
+                        ? "text-positive"
+                        : "hidden text-muted/70 group-hover:inline"
+                    }`}
+                  >
+                    {isCopied ? "Copiado" : "Copiar"}
+                  </span>
                 </span>
-              </span>
-              <span className="tnum whitespace-nowrap text-lg font-bold">
-                {c === "VES" ? "" : m.symbol}
-                {fmtCur(val, c)}
-                {c === "VES" ? " Bs" : ""}
-              </span>
-            </button>
+                <span className="tnum whitespace-nowrap text-xl font-medium tracking-tight">
+                  {c === "VES" ? "" : m.symbol}
+                  {fmtCur(val, c)}
+                  {c === "VES" ? " Bs" : ""}
+                </span>
+              </button>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </section>
   );
 }
@@ -891,102 +849,101 @@ function SavingsCard({
 }) {
   const empty = numeric <= 0 || !savings.bcvRate || !savings.usdtRate;
   const sell = direction === "sell";
-  // La fuente ya sale en la tarjeta USDT de arriba: aquí solo si es el paralelo.
+  // La fuente ya sale en las tasas de arriba: aquí solo si es el paralelo.
   const source = rates.usdtSource === "paralelo" ? " · ≈ paralelo" : "";
   const usd = `$${fmtCur(savings.usd, "USD")}`;
   const saves = savings.diff >= 0;
 
   // Las dos puntas de la operación: al vender entregas USDT y recibes Bs; al
   // comprar, al revés. El monto que escribiste arriba sale tal cual en una.
-  const usdtTile = (
-    <TradeTile
+  const usdtSide = (
+    <Trade
       label={sell ? "Vendes" : "Recibes"}
       amount={`₮${fmtCur(savings.usdt, "USDT")}`}
       sub={`a ${fmtRate(savings.usdtRate)} Bs c/u${source}`}
-      highlight
     />
   );
-  const vesTile = (
-    <TradeTile
+  const vesSide = (
+    <Trade
       label={sell ? "Recibes" : "Pagas"}
-      amount={fmtVes(savings.ves)}
-      unit="Bs"
+      amount={`${fmtVes(savings.ves)} Bs`}
       sub={`= ${usd} a tasa BCV`}
     />
   );
 
   return (
-    <section className="mt-4 overflow-hidden rounded-2xl border border-emerald-300/50 bg-gradient-to-br from-emerald-50 to-surface p-5 shadow-sm dark:border-emerald-500/20 dark:from-emerald-950/40 dark:to-surface">
-      <h2 className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-        💰 USDT vs. dólar BCV
+    <section aria-labelledby="savings-title" className="card p-5 sm:p-6">
+      <h2 id="savings-title" className={TITLE}>
+        USDT vs. dólar BCV
       </h2>
 
-      {/* Toggle de dirección */}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <DirButton
-          active={sell}
-          onClick={() => setDirection("sell")}
-          title="Vendo USDT"
-          sub="Recibo bolívares"
-        />
-        <DirButton
-          active={!sell}
-          onClick={() => setDirection("buy")}
-          title="Compro USDT"
-          sub="Pago con bolívares"
-        />
-      </div>
+      <Segmented
+        className="mt-4"
+        label="Operación con USDT"
+        value={direction}
+        onChange={setDirection}
+        options={[
+          { value: "sell", label: "Vendo USDT" },
+          { value: "buy", label: "Compro USDT" },
+        ]}
+      />
 
       {empty ? (
-        <p className="mt-3 text-sm text-muted">
-          Escribe un monto arriba para ver el cálculo.
+        <p className="mt-6 text-[14px] text-muted">
+          Escribe un monto para ver el cálculo.
         </p>
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            {sell ? usdtTile : vesTile}
-            {sell ? vesTile : usdtTile}
-          </div>
-
-          <div className="mt-4 flex items-end justify-between gap-3 rounded-xl bg-emerald-500/10 px-4 py-3">
-            <div>
-              <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                {sell
-                  ? saves
-                    ? "Ahorras"
-                    : "Pagas de más"
-                  : "USDT sobre el dólar BCV"}
-              </p>
-              <p className="tnum whitespace-nowrap text-3xl font-extrabold text-emerald-600 dark:text-emerald-300">
-                {sell
-                  ? fmtPct(Math.abs(savings.savingPct))
-                  : `${savings.gapPct >= 0 ? "+" : "−"}${fmtPct(Math.abs(savings.gapPct))}`}
-              </p>
-            </div>
-            <p className="tnum text-right text-lg font-bold text-emerald-700 dark:text-emerald-200">
+          <div className="mt-6">
+            <p className={LABEL}>
               {sell
-                ? `₮${fmtCur(Math.abs(savings.diff), "USDT")}`
-                : `${fmtRate(savings.usdtRate)} Bs`}
-              <span className="block text-xs font-normal text-emerald-600/80 dark:text-emerald-300/70">
+                ? saves
+                  ? "Ahorras"
+                  : "Pagas de más"
+                : "USDT sobre el dólar BCV"}
+            </p>
+            <p
+              className={`tnum mt-2 text-5xl font-medium leading-none tracking-tight ${
+                sell && saves ? "text-positive" : ""
+              }`}
+            >
+              {sell
+                ? fmtPct(Math.abs(savings.savingPct))
+                : `${savings.gapPct >= 0 ? "+" : "−"}${fmtPct(Math.abs(savings.gapPct))}`}
+            </p>
+            <p className="tnum mt-3 text-[14px] text-muted">
+              <span className="text-foreground">
                 {sell
-                  ? `${saves ? "menos" : "más"} que pagar ${usd} en divisas`
-                  : `vs ${fmtRate(savings.bcvRate)} Bs del BCV`}
-              </span>
+                  ? `₮${fmtCur(Math.abs(savings.diff), "USDT")}`
+                  : `${fmtRate(savings.usdtRate)} Bs`}
+              </span>{" "}
+              {sell
+                ? `${saves ? "menos" : "más"} que pagar ${usd} en divisas`
+                : `vs ${fmtRate(savings.bcvRate)} Bs del BCV`}
             </p>
           </div>
 
-          <p className="mt-3 text-sm leading-relaxed text-foreground/80">
+          <dl className="mt-6 grid grid-cols-2 gap-x-6 border-t border-border pt-4">
+            {sell ? usdtSide : vesSide}
+            {sell ? vesSide : usdtSide}
+          </dl>
+
+          <p className="mt-4 border-t border-border pt-4 text-[13px] leading-relaxed text-muted">
             {sell ? (
               <>
                 Cada USDT que vendes rinde como{" "}
-                <b className="tnum">${fmtCur(savings.premium, "USD")}</b> a tasa
-                BCV: por eso te alcanza con menos que pagando en divisas.
+                <span className="tnum text-foreground">
+                  ${fmtCur(savings.premium, "USD")}
+                </span>{" "}
+                a tasa BCV: por eso te alcanza con menos que pagando en divisas.
               </>
             ) : (
               <>
                 Cada USDT que compras te cuesta lo que{" "}
-                <b className="tnum">${fmtCur(savings.premium, "USD")}</b> a tasa
-                BCV.
+                <span className="tnum text-foreground">
+                  ${fmtCur(savings.premium, "USD")}
+                </span>{" "}
+                a tasa BCV.
               </>
             )}
           </p>
@@ -996,69 +953,22 @@ function SavingsCard({
   );
 }
 
-function DirButton({
-  active,
-  onClick,
-  title,
-  sub,
-}: {
-  active: boolean;
-  onClick: () => void;
-  title: string;
-  sub: string;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`rounded-xl border px-3 py-2 text-left transition ${
-        active
-          ? "border-emerald-500 bg-emerald-500/10"
-          : "border-border bg-background hover:border-emerald-300"
-      }`}
-    >
-      <span
-        className={`block text-sm font-semibold ${
-          active ? "text-emerald-700 dark:text-emerald-300" : ""
-        }`}
-      >
-        {title}
-      </span>
-      <span className="block text-[11px] text-muted">{sub}</span>
-    </button>
-  );
-}
-
-function TradeTile({
+function Trade({
   label,
   amount,
-  unit,
   sub,
-  highlight,
 }: {
   label: string;
   amount: string;
-  unit?: string;
   sub: string;
-  highlight?: boolean;
 }) {
   return (
-    <div
-      className={`min-w-0 rounded-xl border p-3 ${
-        highlight
-          ? "border-emerald-400 bg-emerald-500/10"
-          : "border-border bg-background"
-      }`}
-    >
-      <p className="text-xs text-muted">{label}</p>
-      <p
-        className={`tnum mt-1 flex flex-wrap items-baseline gap-x-1 text-lg font-bold sm:text-xl ${
-          highlight ? "text-emerald-600 dark:text-emerald-300" : ""
-        }`}
-      >
-        <span className="whitespace-nowrap">{amount}</span>
-        {unit && <span className="text-sm font-semibold text-muted">{unit}</span>}
-      </p>
-      <p className="tnum text-[11px] text-muted">{sub}</p>
+    <div className="min-w-0">
+      <dt className={LABEL}>{label}</dt>
+      <dd className="tnum mt-2 text-xl font-medium leading-none tracking-tight">
+        {amount}
+      </dd>
+      <dd className="tnum mt-1.5 text-[12px] text-muted">{sub}</dd>
     </div>
   );
 }
@@ -1067,30 +977,20 @@ function TradeTile({
 
 function Footer() {
   return (
-    <footer className="mt-8 text-center text-xs leading-relaxed text-muted">
+    <footer className="mt-10 space-y-1 text-[12px] leading-relaxed text-muted lg:mt-14 lg:flex lg:justify-between lg:space-y-0">
       <p>
         Tasas BCV vía{" "}
         <a
           href="https://ve.dolarapi.com"
           target="_blank"
           rel="noopener noreferrer"
-          className="underline hover:text-foreground"
+          className="underline underline-offset-2 hover:text-foreground"
         >
           dolarapi.com
-        </a>{" "}
-        · USDT vía Binance P2P (mejor anuncio para tu monto).
+        </a>
+        . USDT vía Binance P2P, el mejor anuncio para tu monto.
       </p>
-      <p className="mt-1">
-        Valores referenciales. Verifica siempre antes de operar. 🙌
-      </p>
-      <p className="mt-3">
-        <Link
-          href="/rutas"
-          className="text-muted/80 underline-offset-2 transition hover:text-foreground hover:underline"
-        >
-          ¿Facebank, Zinli o Remitly? Compara rutas →
-        </Link>
-      </p>
+      <p>Valores referenciales. Verifica siempre antes de operar.</p>
     </footer>
   );
 }

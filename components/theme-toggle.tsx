@@ -26,7 +26,7 @@ export default function ThemeToggle() {
       onClick={toggle}
       aria-label="Cambiar entre tema claro y oscuro"
       title="Cambiar tema"
-      className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full border border-border bg-surface text-muted shadow-sm transition hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400"
+      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-card hover:text-foreground"
     >
       {/* En oscuro ofrecemos el sol; en claro, la luna. */}
       <svg
@@ -34,7 +34,7 @@ export default function ThemeToggle() {
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
       >
@@ -46,7 +46,7 @@ export default function ThemeToggle() {
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
       >
