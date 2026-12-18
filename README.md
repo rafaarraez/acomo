@@ -35,7 +35,6 @@ importa: *cuánto te ahorras pagando en USDT en vez de a tasa oficial.*
 | 🔄 **Venta y compra por separado** | No usa un promedio: si vendes USDT aplica la mejor venta de Binance; si compras, la mejor compra. El convertidor usa la misma tasa, así que las cifras cuadran en toda la página. |
 | 📡 **Tasas frescas** | Auto-refresco cada 90 s **solo con la pestaña visible**, más un botón de "Actualizar". |
 | 🎯 **Tasa según tu monto** | La consulta a Binance se ancla al tamaño real de tu operación: la tasa de 100 $ no es la de 10.000 $. |
-| 🧭 **¿Cómo te conviene cambiar?** (`/rutas`) | Compara Facebank → Zinli → Binance contra Facebank → Remitly: los bolívares que te llegan de verdad por cada dólar, con las comisiones de cada paso (Binance y Remitly en vivo) y desde qué tasa cambia la decisión. |
 | 📲 **Comparte en un toque** | Arma el texto listo para WhatsApp con el menú nativo (o abre WhatsApp Web si no está disponible). |
 | 🌙 **Oscuro por defecto + toggle** | Sin depender de `prefers-color-scheme`, que en varios WebViews de Android llega mal. |
 | ⚡ **PWA offline** | Instalable, con splash screens de iOS y la última tasa conocida guardada para cuando no hay señal. |
