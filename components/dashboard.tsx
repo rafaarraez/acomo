@@ -12,7 +12,6 @@ import {
   RESULT_ORDER,
   CURRENCY_META,
   computeSavings,
-  convert,
   fmtCur,
   fmtPct,
   fmtRate,
@@ -25,8 +24,9 @@ import {
   type Savings,
 } from "@/lib/exchange";
 import { parseAmount, sanitizeAmount } from "@/lib/amount";
+import { buildSummary, type ConversionLine } from "@/lib/summary";
 import AnimatedNumber from "@/components/animated-number";
-import ShareButton from "@/components/share-button";
+import ShareSheet from "@/components/share-sheet";
 import ThemeToggle from "@/components/theme-toggle";
 import { LogoMark } from "@/components/logo";
 import Segmented from "@/components/segmented";
@@ -209,10 +209,15 @@ export default function Dashboard({ initialRates }: { initialRates: Rates }) {
     (c) => c !== fromCur && currencies.includes(c),
   );
 
-  const shareText = useMemo(
-    () => buildShareText(rates, numeric, fromCur, savings, direction),
-    [rates, numeric, fromCur, savings, direction],
-  );
+  // Las cuentas de cada resultado y lo que se comparte salen de aquí.
+  const summary = buildSummary({
+    amount: numeric,
+    from: fromCur,
+    targets,
+    rates,
+    direction,
+    savings,
+  });
 
   return (
     <div className="mx-auto w-full max-w-xl flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pb-16 sm:pt-10 lg:max-w-6xl lg:pt-12">
@@ -251,7 +256,7 @@ export default function Dashboard({ initialRates }: { initialRates: Rates }) {
           numeric={numeric}
           rates={rates}
           currencies={currencies}
-          targets={targets}
+          lines={summary.lines}
           direction={direction}
         />
         <div className="flex flex-col gap-3 lg:gap-4">
@@ -262,48 +267,13 @@ export default function Dashboard({ initialRates }: { initialRates: Rates }) {
             direction={direction}
             setDirection={setDirection}
           />
-          <ShareButton text={shareText} />
+          <ShareSheet summary={summary} />
         </div>
       </div>
 
       <Footer />
     </div>
   );
-}
-
-/** Arma el texto que se comparte por WhatsApp / menú nativo. */
-function buildShareText(
-  rates: Rates,
-  numeric: number,
-  fromCur: Currency,
-  savings: Savings,
-  direction: Direction,
-): string {
-  const m = CURRENCY_META[fromCur];
-  const lines: string[] = [
-    "👀 ¿A Cómo? — el cambio de hoy",
-    `BCV: Bs ${fmtRate(rates.bcvUsd)} · USDT: vende ${fmtRate(
-      rates.usdtSell,
-    )} / compra ${fmtRate(rates.usdtBuy)}`,
-  ];
-  if (numeric > 0) {
-    const left =
-      fromCur === "VES"
-        ? `Bs ${fmtVes(numeric)}`
-        : fromCur === "CUSTOM"
-          ? `$${fmtCur(numeric, fromCur)} a ${fmtRate(rates.customRate ?? 0)} Bs/$`
-          : `${m.symbol}${fmtCur(numeric, fromCur)} ${m.short}`;
-    lines.push("", `${left} = Bs ${fmtVes(savings.ves)}`);
-    if (direction === "sell" && savings.diff > 0) {
-      lines.push(
-        `👉 Vendiendo USDT: ₮${fmtCur(savings.usdt, "USDT")} en vez de $${fmtCur(
-          savings.usd,
-          "USD",
-        )} en divisas — ahorras ${fmtPct(savings.savingPct)}`,
-      );
-    }
-  }
-  return lines.join("\n");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -632,7 +602,7 @@ function Converter({
   numeric,
   rates,
   currencies,
-  targets,
+  lines,
   direction,
 }: {
   amount: string;
@@ -642,11 +612,18 @@ function Converter({
   numeric: number;
   rates: Rates;
   currencies: Currency[];
-  targets: Currency[];
+  lines: ConversionLine[];
   direction: Direction;
 }) {
   const meta = CURRENCY_META[fromCur];
-  const [copied, setCopied] = useState<Currency | null>(null);
+  // Qué fila se copió y qué: la cuenta entera o solo el monto.
+  const [copied, setCopied] = useState<{
+    cur: Currency;
+    what: "calc" | "amount";
+  } | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const [pasteHint, setPasteHint] = useState<string | null>(null);
 
   function applyPasted(text: string): boolean {
@@ -672,12 +649,18 @@ function Converter({
     }
   }
 
-  async function copyValue(c: Currency, val: number) {
-    const digits = fmtCur(val, c); // lo que se ve, sin símbolo
+  async function copy(l: ConversionLine, what: "calc" | "amount") {
+    // La cuenta con la fecha de cada tasa, para mandársela a alguien; o solo
+    // las cifras, para pegarlas en el banco (Pago Móvil, transferencia).
+    const text = what === "calc" ? l.copyText : fmtCur(l.value, l.cur);
     try {
-      await navigator.clipboard.writeText(digits);
-      setCopied(c);
-      setTimeout(() => setCopied(null), 1300);
+      await navigator.clipboard.writeText(text);
+      setCopied({ cur: l.cur, what });
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(
+        () => setCopied(null),
+        what === "calc" ? 4000 : 1500,
+      );
     } catch {
       /* clipboard no disponible (contexto no seguro): no hacemos nada */
     }
@@ -746,42 +729,67 @@ function Converter({
         )}
       </div>
 
-      {/* Resultados en las otras monedas: una lista, toca para copiar. */}
-      <ul className="-mb-2 mt-2 divide-y divide-border">
-        {targets.map((c) => {
-          const m = CURRENCY_META[c];
-          const val = convert(numeric, fromCur, c, rates, direction);
-          const isCopied = copied === c;
+      {/* Resultados en las otras monedas, cada uno con su cuenta. Tocar uno
+          copia la cuenta con la fecha de la tasa; después se ofrece copiar
+          solo el monto. */}
+      <ul className="mt-2 divide-y divide-border">
+        {lines.map((l) => {
+          const state = copied?.cur === l.cur ? copied.what : null;
           return (
-            <li key={c}>
+            <li key={l.cur} className="relative">
               <button
-                onClick={() => copyValue(c, val)}
-                title="Toca para copiar"
-                className="group flex w-full items-center justify-between gap-4 py-3.5 text-left"
+                type="button"
+                onClick={() => copy(l, "calc")}
+                disabled={numeric <= 0}
+                title="Copiar la cuenta"
+                className="group block w-full py-3 text-left"
               >
-                <span className="flex min-w-0 items-center gap-2 text-[14px] text-muted">
-                  <span className="truncate">{m.label}</span>
-                  <span
-                    aria-live="polite"
-                    className={`text-[12px] ${
-                      isCopied
-                        ? "text-positive"
-                        : "hidden text-muted/70 group-hover:inline"
-                    }`}
-                  >
-                    {isCopied ? "Copiado" : "Copiar"}
+                <span className="flex items-baseline justify-between gap-4">
+                  <span className="flex min-w-0 items-center gap-2 text-[14px] text-muted">
+                    <span className="truncate">{l.label}</span>
+                    {numeric > 0 && !state && (
+                      <span className="hidden text-[12px] text-muted/70 group-hover:inline">
+                        Copiar
+                      </span>
+                    )}
+                  </span>
+                  <span className="tnum whitespace-nowrap text-xl font-medium tracking-tight">
+                    {l.display}
                   </span>
                 </span>
-                <span className="tnum whitespace-nowrap text-xl font-medium tracking-tight">
-                  {c === "VES" ? "" : m.symbol}
-                  {fmtCur(val, c)}
-                  {c === "VES" ? " Bs" : ""}
-                </span>
+                {numeric > 0 && (
+                  <span
+                    aria-live="polite"
+                    className={`tnum mt-1 block truncate pr-28 text-[12px] ${
+                      state ? "text-positive" : "text-muted/80"
+                    }`}
+                  >
+                    {state === "calc"
+                      ? "Cuenta copiada, con la fecha de la tasa"
+                      : state === "amount"
+                        ? "Monto copiado"
+                        : l.formula}
+                  </span>
+                )}
               </button>
+              {state === "calc" && (
+                <button
+                  type="button"
+                  onClick={() => copy(l, "amount")}
+                  className="absolute bottom-1.5 right-0 h-8 rounded-full bg-surface px-3 text-[12px] text-muted transition hover:text-foreground"
+                >
+                  Solo el monto
+                </button>
+              )}
             </li>
           );
         })}
       </ul>
+      {numeric > 0 && (
+        <p className="mt-2 text-[12px] text-muted/80">
+          Toca un resultado para copiar la cuenta.
+        </p>
+      )}
     </section>
   );
 }

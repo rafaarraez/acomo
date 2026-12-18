@@ -2,13 +2,13 @@
 
 import {
   useEffect,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { LogoMark } from "@/components/logo";
 import Segmented from "@/components/segmented";
+import Sheet from "@/components/sheet";
 
 /**
  * Enseña a instalar la PWA. Tres piezas:
@@ -239,123 +239,77 @@ function GuideSheet({
   canInstall: boolean;
   onInstall: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<Tab>(initialTab);
 
-  // <dialog> nativo: atrapa el foco, cierra con Esc y oscurece el fondo.
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-
   return (
-    <dialog
-      ref={ref}
+    <Sheet
+      open={open}
       onClose={onClose}
-      // Tocar fuera de la hoja (el fondo oscuro) la cierra.
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      aria-labelledby="install-title"
-      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[1.75rem] border-0 bg-card p-0 text-foreground backdrop:bg-black/50 open:animate-[rise_0.3s_ease-out] motion-reduce:open:animate-none sm:m-auto sm:max-w-md sm:rounded-[1.75rem]"
+      icon={<LogoMark className="h-11 w-11 shrink-0" />}
+      title="Instala ¿A Cómo?"
+      subtitle="En tu pantalla de inicio, como cualquier app."
     >
-      <div className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-6 sm:pt-6">
-        <div
-          aria-hidden
-          className="mx-auto mb-4 h-1 w-10 rounded-full bg-border sm:hidden"
-        />
+      <ul className="mt-5 grid grid-cols-3 gap-2 text-center text-[12px] leading-tight text-muted">
+        <Perk icon={<BoltIcon className="h-4 w-4" />}>Abre en un toque</Perk>
+        <Perk icon={<ExpandIcon className="h-4 w-4" />}>Pantalla completa</Perk>
+        <Perk icon={<OfflineIcon className="h-4 w-4" />}>
+          Funciona sin señal
+        </Perk>
+      </ul>
 
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <LogoMark className="h-11 w-11 shrink-0" />
-            <div>
-              <h2
-                id="install-title"
-                className="text-[17px] font-semibold tracking-tight"
-              >
-                Instala ¿A Cómo?
-              </h2>
-              <p className="text-[13px] text-muted">
-                En tu pantalla de inicio, como cualquier app.
-              </p>
-            </div>
-          </div>
+      {canInstall && (
+        <div className="mt-5">
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="-mr-1.5 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-surface hover:text-foreground"
+            onClick={onInstall}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground text-[15px] font-medium text-background transition hover:opacity-90"
           >
-            <XIcon className="h-4 w-4" />
+            <DownloadIcon className="h-4 w-4" />
+            Instalar ahora
           </button>
+          <p className="mt-2 text-center text-[12px] text-muted">
+            Tu navegador la instala directo. O hazlo a mano:
+          </p>
         </div>
+      )}
 
-        <ul className="mt-5 grid grid-cols-3 gap-2 text-center text-[12px] leading-tight text-muted">
-          <Perk icon={<BoltIcon className="h-4 w-4" />}>Abre en un toque</Perk>
-          <Perk icon={<ExpandIcon className="h-4 w-4" />}>
-            Pantalla completa
-          </Perk>
-          <Perk icon={<OfflineIcon className="h-4 w-4" />}>
-            Funciona sin señal
-          </Perk>
-        </ul>
+      <Segmented
+        className="mt-5"
+        label="Tu teléfono"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "ios", label: "iPhone" },
+          { value: "android", label: "Android" },
+        ]}
+      />
 
-        {canInstall && (
-          <div className="mt-5">
-            <button
-              type="button"
-              onClick={onInstall}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground text-[15px] font-medium text-background transition hover:opacity-90"
-            >
-              <DownloadIcon className="h-4 w-4" />
-              Instalar ahora
-            </button>
-            <p className="mt-2 text-center text-[12px] text-muted">
-              Tu navegador la instala directo. O hazlo a mano:
-            </p>
-          </div>
-        )}
+      <ol className="mt-5 space-y-4">
+        {(tab === "ios" ? IOS_STEPS : ANDROID_STEPS).map((s, i) => (
+          <li key={`${tab}-${i}`} className="flex gap-3">
+            <span className="tnum flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface text-[13px] font-medium">
+              {i + 1}
+            </span>
+            <div className="min-w-0 pt-1">
+              <p className="text-[14px] leading-snug">{s.title}</p>
+              {s.hint && (
+                <p className="mt-1 text-[12px] leading-relaxed text-muted">
+                  {s.hint}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
 
-        <Segmented
-          className="mt-5"
-          label="Tu teléfono"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "ios", label: "iPhone" },
-            { value: "android", label: "Android" },
-          ]}
-        />
-
-        <ol className="mt-5 space-y-4">
-          {(tab === "ios" ? IOS_STEPS : ANDROID_STEPS).map((s, i) => (
-            <li key={`${tab}-${i}`} className="flex gap-3">
-              <span className="tnum flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface text-[13px] font-medium">
-                {i + 1}
-              </span>
-              <div className="min-w-0 pt-1">
-                <p className="text-[14px] leading-snug">{s.title}</p>
-                {s.hint && (
-                  <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                    {s.hint}
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-6 h-11 w-full rounded-full bg-surface text-[14px] font-medium transition hover:bg-border"
-        >
-          Entendido
-        </button>
-      </div>
-    </dialog>
+      <button
+        type="button"
+        onClick={onClose}
+        className="mt-6 h-11 w-full rounded-full bg-surface text-[14px] font-medium transition hover:bg-border"
+      >
+        Entendido
+      </button>
+    </Sheet>
   );
 }
 
