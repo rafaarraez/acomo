@@ -29,6 +29,8 @@ import AnimatedNumber from "@/components/animated-number";
 import ShareButton from "@/components/share-button";
 import ThemeToggle from "@/components/theme-toggle";
 import { LogoMark } from "@/components/logo";
+import Segmented from "@/components/segmented";
+import InstallGuide from "@/components/install-guide";
 
 const STORAGE_KEY = "dac:input";
 
@@ -213,7 +215,7 @@ export default function Dashboard({ initialRates }: { initialRates: Rates }) {
   );
 
   return (
-    <div className="mx-auto w-full max-w-xl flex-1 px-4 pb-16 pt-5 sm:px-6 sm:pt-10 lg:max-w-6xl lg:pt-12">
+    <div className="mx-auto w-full max-w-xl flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pb-16 sm:pt-10 lg:max-w-6xl lg:pt-12">
       <Header
         rates={rates}
         loading={loading}
@@ -315,54 +317,6 @@ const TITLE = "text-[15px] font-medium";
 /** Cifra principal de una tasa. En escritorio van cinco por fila: se achica. */
 const FIGURE =
   "tnum text-[24px] font-medium leading-none tracking-tight sm:text-[28px] lg:text-[24px] xl:text-[28px]";
-
-/**
- * Control segmentado: una pastilla con las opciones dentro; la elegida va
- * rellena con el color del texto. Sirve para la moneda y para vendo/compro.
- */
-function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-  label,
-  className = "",
-}: {
-  options: { value: T; label: string }[];
-  value: T;
-  onChange: (v: T) => void;
-  label: string;
-  className?: string;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className={`flex gap-1 rounded-full bg-surface p-1 ${className}`}
-    >
-      {options.map((o) => {
-        const active = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(o.value)}
-            className={`h-9 min-w-0 flex-1 truncate rounded-full font-medium transition ${
-              // Con 5 opciones ("Mi tasa" incluida) no cabe todo a 13px en móvil.
-              options.length > 4 ? "px-1 text-[12px] sm:px-2 sm:text-[13px]" : "px-2 text-[13px]"
-            } ${
-              active
-                ? "bg-foreground text-background shadow-sm"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 /** "+14,05 % vs BCV": cuánto se separa una tasa de la oficial. */
 function vsBcv(rate: number, bcv: number): string | null {
@@ -977,20 +931,24 @@ function Trade({
 
 function Footer() {
   return (
-    <footer className="mt-10 space-y-1 text-[12px] leading-relaxed text-muted lg:mt-14 lg:flex lg:justify-between lg:space-y-0">
-      <p>
-        Tasas BCV vía{" "}
-        <a
-          href="https://ve.dolarapi.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline underline-offset-2 hover:text-foreground"
-        >
-          dolarapi.com
-        </a>
-        . USDT vía Binance P2P, el mejor anuncio para tu monto.
-      </p>
-      <p>Valores referenciales. Verifica siempre antes de operar.</p>
+    <footer className="mt-10 text-[12px] leading-relaxed text-muted lg:mt-14">
+      {/* Solo aparece si la app no está instalada (se decide en el cliente). */}
+      <InstallGuide className="mb-5" />
+      <div className="space-y-1 lg:flex lg:justify-between lg:space-y-0">
+        <p>
+          Tasas BCV vía{" "}
+          <a
+            href="https://ve.dolarapi.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            dolarapi.com
+          </a>
+          . USDT vía Binance P2P, el mejor anuncio para tu monto.
+        </p>
+        <p>Valores referenciales. Verifica siempre antes de operar.</p>
+      </div>
     </footer>
   );
 }
