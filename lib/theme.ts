@@ -7,8 +7,8 @@
 export const THEME_KEY = "dac:theme";
 
 export const THEME_COLORS = {
-  dark: "#0a0b12",
-  light: "#f6f7fb",
+  dark: "#0a0a0a",
+  light: "#f4f4f5",
 } as const;
 
 export type Theme = keyof typeof THEME_COLORS;

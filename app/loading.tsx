@@ -5,14 +5,22 @@
 // Va calcado del layout real de components/dashboard.tsx para que al llegar
 // los datos no salte nada de sitio. Es un Server Component: no manda JS.
 
+import { LogoMark } from "@/components/logo";
+
 /** Bloque gris de relleno. */
 function Bar({ className }: { className: string }) {
-  return <div className={`rounded bg-border ${className}`} />;
+  return <div className={`rounded-md bg-surface ${className}`} />;
 }
 
-/** Caja con el mismo borde y radio que las tarjetas reales. */
-function Box({ className }: { className: string }) {
-  return <div className={`rounded-xl border border-border ${className}`} />;
+/** Tarjeta de una tasa: etiqueta, cifra y nota. */
+function RateCard() {
+  return (
+    <div className="card p-4">
+      <Bar className="h-3.5 w-20" />
+      <Bar className="mt-3 h-6 w-28 sm:h-7 lg:h-6 xl:h-7" />
+      <Bar className="mt-2 h-3 w-24" />
+    </div>
+  );
 }
 
 export default function Loading() {
@@ -20,73 +28,70 @@ export default function Loading() {
     <div
       role="status"
       aria-busy="true"
-      className="mx-auto w-full max-w-2xl flex-1 animate-pulse px-4 pb-16 pt-6 motion-reduce:animate-none sm:pt-10"
+      className="mx-auto w-full max-w-xl flex-1 px-4 pb-16 pt-5 sm:px-6 sm:pt-10 lg:max-w-6xl lg:pt-12"
     >
       <span className="sr-only">Cargando las tasas…</span>
 
-      {/* Cabecera: el título es estático, así que se pinta de verdad. */}
-      <header className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            ¿A Cómo?
-          </h1>
-          <Bar className="mt-2 h-4 w-44" />
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Bar className="h-[38px] w-[38px] rounded-full" />
-          <Bar className="h-[38px] w-[38px] rounded-full sm:w-28" />
+      {/* Cabecera: el logo y el título son estáticos, se pintan de verdad. */}
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+          <LogoMark className="h-8 w-8 shrink-0" />
+          ¿A Cómo?
+        </h1>
+        <div className="flex shrink-0 animate-pulse items-center gap-1 motion-reduce:animate-none">
+          <Bar className="h-9 w-32 rounded-full bg-card" />
+          <Bar className="h-9 w-9 rounded-full bg-card" />
         </div>
       </header>
 
-      {/* Tarjetas de tasas: BCV lado a lado; USDT y "Mi tasa" a lo ancho en
-          móvil y en la segunda fila desde sm. */}
-      <section className="mt-5 grid grid-cols-2 gap-3">
-        {["", "", "col-span-2 sm:col-span-1", "col-span-2 sm:col-span-1"].map(
-          (span, i) => (
-            <div
-              key={i}
-              className={`rounded-2xl border border-border bg-surface p-4 shadow-sm ${span}`}
-            >
-              <Bar className="h-4 w-24" />
-              <Bar className="mt-3 h-7 w-28" />
-              <Bar className="mt-2 h-3 w-20" />
-            </div>
-          ),
-        )}
-      </section>
-
-      {/* Convertidor */}
-      <section className="mt-4 rounded-2xl border border-border bg-surface p-5 shadow-sm">
-        <h2 className="text-sm font-semibold text-muted">Convertidor</h2>
-
-        <div className="mt-3 grid grid-cols-4 gap-2">
+      <div className="animate-pulse motion-reduce:animate-none">
+        {/* Tasas: 2×2 + "Mi tasa" a lo ancho; en escritorio, una fila. */}
+        <section className="mt-6 grid grid-cols-2 gap-3 lg:mt-8 lg:grid-cols-5 lg:gap-4">
           {[0, 1, 2, 3].map((i) => (
-            <Box key={i} className="h-14" />
+            <RateCard key={i} />
           ))}
+          <div className="card col-span-2 flex items-center justify-between gap-4 p-4 lg:col-span-1 lg:flex-col lg:items-start">
+            <div>
+              <Bar className="h-3.5 w-16" />
+              <Bar className="mt-2 h-3 w-48 max-w-full lg:w-32" />
+            </div>
+            <Bar className="h-8 w-24 rounded-full" />
+          </div>
+        </section>
+
+        <div className="mt-3 grid gap-3 lg:mt-4 lg:grid-cols-2 lg:items-start lg:gap-4">
+          {/* Convertidor */}
+          <section className="card p-5 sm:p-6">
+            <h2 className="text-[15px] font-medium">Convertir</h2>
+            <Bar className="mt-4 h-11 w-full rounded-full" />
+            <Bar className="mt-6 h-3.5 w-32" />
+            <div className="mt-2 border-b border-border pb-3">
+              <Bar className="h-10 w-48 sm:h-12" />
+            </div>
+            <div className="-mb-2 mt-2 divide-y divide-border">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center justify-between py-3.5">
+                  <Bar className="h-4 w-20" />
+                  <Bar className="h-6 w-28" />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <div className="flex flex-col gap-3 lg:gap-4">
+            {/* USDT vs. BCV */}
+            <section className="card p-5 sm:p-6">
+              <h2 className="text-[15px] font-medium">USDT vs. dólar BCV</h2>
+              <Bar className="mt-4 h-11 w-full rounded-full" />
+              <Bar className="mt-6 h-3.5 w-16" />
+              <Bar className="mt-2 h-12 w-40" />
+              <Bar className="mt-3 h-4 w-60 max-w-full" />
+            </section>
+            {/* Botón de compartir */}
+            <Bar className="h-12 w-full rounded-full bg-card" />
+          </div>
         </div>
-
-        <Bar className="mt-4 h-3 w-28" />
-        <Box className="mt-1 h-[58px]" />
-
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <Box key={i} className="h-[72px]" />
-          ))}
-        </div>
-      </section>
-
-      {/* Panel de ahorro */}
-      <section className="mt-4 rounded-2xl border border-emerald-300/50 bg-gradient-to-br from-emerald-50 to-surface p-5 shadow-sm dark:border-emerald-500/20 dark:from-emerald-950/40 dark:to-surface">
-        <Bar className="h-4 w-56" />
-        <Box className="mt-3 h-10 w-full" />
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <Box className="h-20" />
-          <Box className="h-20" />
-        </div>
-      </section>
-
-      {/* Botón de compartir */}
-      <Bar className="mt-4 h-12 w-full rounded-2xl" />
+      </div>
     </div>
   );
 }

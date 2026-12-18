@@ -60,20 +60,23 @@ export const viewport: Viewport = {
 };
 
 // Splash screens de iOS (Safari no usa el manifest para esto): una imagen por
-// resolución de iPhone, del 6/7/8 a la serie 16. En Android el splash se genera
-// solo desde el manifest (ícono + nombre + fondo).
+// resolución de iPhone, del 6/7/8 a la serie 18. iOS solo la usa si el media
+// query y el tamaño en píxeles calzan EXACTO con el equipo: un modelo con
+// resolución nueva necesita su línea aquí y su PNG en public/splash. En Android
+// el splash se genera solo desde el manifest (ícono + nombre + fondo).
 const IOS_SPLASH: { w: number; h: number; r: number }[] = [
   { w: 375, h: 667, r: 2 }, // SE 2/3, 6/7/8
   { w: 414, h: 736, r: 3 }, // 6+/7+/8+
   { w: 375, h: 812, r: 3 }, // X/XS/11 Pro, 12/13 mini
   { w: 414, h: 896, r: 2 }, // XR/11
   { w: 414, h: 896, r: 3 }, // XS Max/11 Pro Max
-  { w: 390, h: 844, r: 3 }, // 12/13/14
+  { w: 390, h: 844, r: 3 }, // 12/13/14, 16e, 17e
   { w: 428, h: 926, r: 3 }, // 12/13 Pro Max, 14 Plus
   { w: 393, h: 852, r: 3 }, // 14 Pro, 15/15 Pro, 16
   { w: 430, h: 932, r: 3 }, // 14 Pro Max, 15 Plus/Pro Max, 16 Plus
-  { w: 402, h: 874, r: 3 }, // 16 Pro
-  { w: 440, h: 956, r: 3 }, // 16 Pro Max
+  { w: 402, h: 874, r: 3 }, // 16 Pro, 17, 17/18 Pro
+  { w: 420, h: 912, r: 3 }, // Air
+  { w: 440, h: 956, r: 3 }, // 16/17/18 Pro Max
 ];
 
 function AppleSplashLinks() {
@@ -97,9 +100,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
+    // suppressHydrationWarning: THEME_INIT_SCRIPT cambia `data-theme` antes de
+    // hidratar (si el usuario eligió claro) y React avisaría del desajuste.
+    // Solo afecta a los atributos de <html>, no a sus hijos.
     <html
       lang="es"
       data-theme={DEFAULT_THEME}
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>

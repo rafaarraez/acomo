@@ -4,31 +4,58 @@
    en varios WebViews de Android `prefers-color-scheme` llega mal. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* Paleta neutra: negro/blanco y grises, más un solo acento (verde) reservado
+   para lo que es buena noticia (el ahorro, "copiado") y la marca.
+   - background: la página.
+   - card: las tarjetas (con borde casi invisible y sombra suave).
+   - surface: rellenos DENTRO de una tarjeta (segmentados, chips, inputs).
+   - border: líneas finas dentro de una tarjeta. */
+
 /* Oscuro por defecto */
 :root {
   color-scheme: dark;
-  --background: #0a0b12;
-  --surface: #14161f;
-  --foreground: #f1f5f9;
-  --muted: #94a3b8;
-  --border: #262a38;
+  --background: #0a0a0a;
+  --card: #161616;
+  --card-border: rgb(255 255 255 / 0.06);
+  --card-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 32px -12px rgb(0 0 0 / 0.9);
+  --surface: #232323;
+  --foreground: #ededed;
+  --muted: #8f8f8f;
+  --border: #272727;
+  --positive: #4ade80;
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --background: #f6f7fb;
-  --surface: #ffffff;
-  --foreground: #0f172a;
-  --muted: #64748b;
-  --border: #e6e8f0;
+  --background: #f4f4f5;
+  --card: #ffffff;
+  --card-border: rgb(0 0 0 / 0.05);
+  --card-shadow:
+    0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -8px rgb(0 0 0 / 0.1);
+  --surface: #f2f2f3;
+  --foreground: #0a0a0a;
+  --muted: #71717a;
+  --border: #ececee;
+  --positive: #15803d;
+}
+
+/* Tarjeta: fondo, borde finito y sombra suave, según el tema. */
+@utility card {
+  background-color: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 1.25rem;
+  box-shadow: var(--card-shadow);
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-card: var(--card);
   --color-surface: var(--surface);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-positive: var(--positive);
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;
 }
@@ -38,13 +65,11 @@ html {
 }
 
 body {
-  background:
-    radial-gradient(1200px 600px at 100% -10%, color-mix(in oklab, var(--color-foreground) 6%, transparent), transparent),
-    radial-gradient(900px 500px at -10% 0%, color-mix(in oklab, #6366f1 10%, transparent), transparent),
-    var(--background);
+  background: var(--background);
   color: var(--foreground);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
   transition:
     background-color 0.2s ease,
     color 0.2s ease;
@@ -57,7 +82,15 @@ body {
 }
 
 ::selection {
-  background: color-mix(in oklab, #6366f1 30%, transparent);
+  background: color-mix(in oklab, var(--foreground) 18%, transparent);
+}
+
+/* En `base` para que `outline-none` de los inputs (capa utilities) le gane. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
 }
 
 /* Oculta las flechas de los inputs numéricos */
@@ -68,18 +101,4 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 input[type="number"] {
   -moz-appearance: textfield;
-}
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.animate-in {
-  animation: fadeInUp 0.35s ease both;
 }
